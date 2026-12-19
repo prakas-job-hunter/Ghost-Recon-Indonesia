@@ -1,12 +1,14 @@
 {
   "name": "garis-senyap",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Episode 00 — Jayakarta Raya. An original WebGL2 tactical single-player game.",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs --test"
+    "test": "node build.mjs --test",
+    "start": "node local.mjs",
+    "check:local": "node local.mjs --check"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "5.3.1",
