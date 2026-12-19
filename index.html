@@ -700,7 +700,7 @@ function operator(type = 'hero') {
         0.078 - j * 0.005,
         0.08 - j * 0.005,
       );
-    let patch = group(arms, s * 0.316, 0.39, -0.071);
+    let patch = group(arms, s * 0.342, 0.39, -0.071);
     patch.rotation.x = 0.64;
     box(patch, band, 0, 0, 0, 0.017, 0.118, 0.113, 0.006);
     box(patch, enemy ? 0xff6728 : player ? 0xdf2720 : 0x80d7e3, s * 0.011, 0.018, 0, 0.009, 0.033, 0.089);
@@ -1494,10 +1494,10 @@ function inspect(t) {
   const { room, cam, op } = studio;
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
-  const offset = cam.aspect * 0.481;
+  const offset = cam.aspect * 0.222;
   cam.position.set(-offset, 1.558, 2.141);
   cam.lookAt(-offset, 1.356, 0);
-  op.root.rotation.y = pi + 0.46 + sin(t * 0.00047) * 0.74;
+  op.root.rotation.y = pi - 0.56 + sin(t * 0.00047) * 0.512;
   op.pose(t * 0.001, 0, 0, 0.28, 0, 0, 0, 0, weapon === 2);
   renderer.render(room, cam);
 }
