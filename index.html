@@ -27,6 +27,11 @@ kbd{border:1px solid #dde9e280;padding:3px 7px;background:#142626aa;border-radiu
 #loading{position:fixed;z-index:12;inset:0;display:grid;place-content:center;background:#041013de;text-align:center;padding:20px}#loading h2{margin:8px 0 12px}.blink{animation:pulse 1.4s ease-in-out infinite}@keyframes pulse{50%{opacity:.48}}
 @media(max-width:800px){.split{display:block}.nav{width:260px}.toolbar{gap:16px}.right small,#tips{display:none}#cover{background-position:64% center}h1{font-size:min(15vh,17vw)}#mission{top:9vh}#stats{width:167px}#sub{bottom:28vh;max-width:75vw}#action{bottom:41vh}.brand{font-size:14px}.brand svg{width:33px}#menu{padding:3vh 5vw}.eyebrow{font-size:10px}}
 @media(max-height:550px){#menu{padding-block:1vh}footer{display:none}h1{font-size:13vh;margin:2vh 0}h1 span{display:inline}.link{height:33px}.primary{height:39px}.nav{margin:auto 0}}
+#perf{position:absolute;right:3.2vw;top:16vh;padding:10px 14px;color:#e4f2f0;background:#061718e6;border-left:3px solid var(--a);font:12px/1.65 Mono,monospace;white-space:pre;letter-spacing:.02em;z-index:4}
+#veil.inspect{cursor:grab}
+#veil.inspect:active{cursor:grabbing}
+#veil.inspect .panel{cursor:auto}
+#veil.inspect .rotateHint{color:var(--a);font:12px/1.6 Mono,monospace}
 </style>
 <script id="licenses" type="application/json">[{"kind":"model","author":"Garis Senyap","source":"Original procedural rig, vehicles, port, animals and materials in index.html","license":"Original project artwork. No external game assets."},{"kind":"art","author":"Garis Senyap","source":"Original AI-generated title illustration, embedded WebP, 2026-12-19","license":"Created for this project, no third-party game art."},{"kind":"audio","author":"Garis Senyap","source":"Web Audio synthesis: engine, rifle, impact, alarm, footsteps, wind, rain, birds and UI. Optional local OS speech synthesis. No recordings.","license":"Original synthesis. Local system voices remain on the device."},{"kind":"renderer","author":"Three.js authors","source":"https://github.com/mrdoob/three.js/tree/r180","license":"MIT. See /three/LICENSE.txt"},{"kind":"font","author":"The Barlow Project Authors and IBM Corp.","source":"https://fontsource.org/ • Barlow Condensed and IBM Plex Mono","license":"SIL OFL 1.1. See /title-LICENSE.txt and /mono-LICENSE.txt"}]</script>
 <script type="importmap">{"imports":{"three":"/three/three.module.min.js","three/addons/":"/three/addons/"}}</script>
@@ -35,6 +40,7 @@ kbd{border:1px solid #dde9e280;padding:3px 7px;background:#142626aa;border-radiu
 <canvas id="world" hidden></canvas><div id="cover"></div><div id="vignette"></div>
 <div id="menu"></div><div id="veil" hidden></div>
 <div id="hud" hidden>
+<output id="perf" hidden></output>
 <div id="fade"></div><div id="mission"></div><div id="status"></div><div id="compass"></div><div id="reticle"></div><div id="markers"></div><div id="marker"></div>
 <canvas id="radar" width="380" height="380"></canvas>
 <div id="stats"><div id="weapon"></div><div id="ammo"></div><div class="bar"><i id="health"></i></div><div class="bar" id="stamina"><i></i></div><div id="med"></div></div>
@@ -387,6 +393,235 @@ let wear,
   halo,
   glass,
   groundMap;
+// Keep art variation repeatable without consuming the mission random stream.
+let puddles, poolMaterial, coatHair, mud, wetPaint;
+function surfaceMaps() {
+  let state = 7001;
+  const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const scalar = (side, draw, tiles = 1) => {
+    const t = bitmap(side, side, draw, tiles);
+    t.colorSpace = T.NoColorSpace;
+    return t;
+  };
+  const weave = scalar(
+    256,
+    (ctx) => {
+      ctx.fillStyle = '#868686';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 4)
+        for (let x = 0; x < 256; x += 4) {
+          ctx.fillStyle = (x + y) % 8 ? '#babab9' : '#5c5c5c';
+          ctx.fillRect(x, y, 3, 3);
+        }
+      for (let i = 0; i < 256; i += 32) {
+        ctx.fillStyle = '#d8d8d8';
+        ctx.fillRect(i, 0, 2, 256);
+        ctx.fillRect(0, i, 256, 2);
+      }
+    },
+    2,
+  );
+  fabric.bumpMap = weave;
+  fabric.bumpScale = 0.0021;
+  vest.bumpMap = weave;
+  vest.bumpScale = 0.0018;
+  vest.metalness = 0;
+  vest.map = bitmap(256, 256, (c) => {
+    c.fillStyle = '#d9d6c9';
+    c.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 256; i += 3) {
+      c.fillStyle = i % 9 ? '#372f211e' : '#36271638';
+      c.fillRect(i, 0, 1, 256);
+      c.fillRect(0, i, 256, 1);
+    }
+    c.fillStyle = '#14150d49';
+    c.fillRect(0, 6, 256, 3);
+    c.fillRect(0, 245, 256, 3);
+    for (let i = 0; i < 256; i += 8) {
+      c.fillStyle = '#f6e6c6';
+      c.fillRect(i, 8, 5, 2);
+      c.fillRect(i, 247, 5, 2);
+    }
+  });
+  const scuff = scalar(256, (c) => {
+    c.fillStyle = '#dddddd';
+    c.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1500; i++) {
+      c.fillStyle = random() > 0.4 ? '#ffffff77' : '#2929294d';
+      c.fillRect(random() * 256, random() * 256, 1 + random() * 8, random() * 1.5);
+    }
+  });
+  hard.roughnessMap = scuff;
+  painted.roughnessMap = scuff;
+  gunmetal.roughnessMap = scuff;
+  wetPaint = painted.clone();
+  wetPaint.color.set(0xcfd6d3);
+  boot.metalness = 0.01;
+  const stains = bitmap(512, 512, (c) => {
+    c.fillStyle = '#ccc5b4';
+    c.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 1900; i++) {
+      const x = random() * 512,
+        y = random() * 512;
+      c.fillStyle = i % 3 ? '#3f322213' : '#ffffff23';
+      c.fillRect(x, y, 1 + random() * 9, 2 + random() * 27);
+      if (i % 14 === 0) {
+        const h = 12 + random() * 159;
+        const g = c.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, '#54321e80');
+        g.addColorStop(1, '#58382100');
+        c.fillStyle = g;
+        c.fillRect(x, 0, 1 + random() * 8, h);
+      }
+    }
+    const g = c.createLinearGradient(0, 383, 0, 512);
+    g.addColorStop(0, '#39342700');
+    g.addColorStop(1, '#28291e9e');
+    c.fillStyle = g;
+    c.fillRect(0, 383, 512, 129);
+  });
+  stone.map = stone.bumpMap = stains;
+  stone.roughness = 0.91;
+  stone.metalness = 0.01;
+  mud = material(0x74482e, 0.88, 0, stains);
+  coatHair = material(
+    0x935733,
+    0.69,
+    0,
+    bitmap(
+      256,
+      256,
+      (c) => {
+        c.fillStyle = '#dfcaba';
+        c.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 11000; i++) {
+          const x = random() * 256,
+            y = random() * 256;
+          c.strokeStyle = i % 3 ? '#51260932' : '#fff3cd48';
+          c.beginPath();
+          c.moveTo(x, y);
+          c.lineTo(x + 1.7 + 2 * sin(y * 0.074), y + 7);
+          c.stroke();
+        }
+      },
+      2,
+    ),
+  );
+  coatHair.bumpMap = coatHair.map;
+  coatHair.bumpScale = 0.001;
+  // Tileable wetness field. The green channel modulates linear PBR roughness.
+  puddles = scalar(512, (c, w, h) => {
+    const image = c.createImageData(w, h),
+      d = image.data;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const u = (x / w) * tau,
+          v = (y / h) * tau;
+        const f =
+          sin(u * 2 + cos(3 * v)) +
+          cos(v * 3 + sin(u * 5)) +
+          0.42 * sin(6 * u - 2 * v) +
+          0.23 * cos(12 * v + sin(21 * u)) +
+          0.16 * sin(19 * u + 15 * v) +
+          0.09 * sin(53 * u - 37 * v);
+        const a = clamp(0.49 + 0.72 * f + random() * 0.09);
+        const i = 4 * (y * w + x);
+        d[i] = d[i + 1] = d[i + 2] = Math.round(67 + 180 * a);
+        d[i + 3] = 255;
+      }
+    c.putImageData(image, 0, 0);
+  });
+  puddles.repeat.set(9, 10);
+  poolMaterial = new T.MeshBasicMaterial({
+    map: halo,
+    color: 0xffc47b,
+    transparent: true,
+    opacity: 0.32,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
+}
+function pool(parent, x, z, w, d) {
+  const stain = put(parent, new T.Mesh(new T.PlaneGeometry(w, d), poolMaterial), x, 0.032, z);
+  stain.rotation.x = -pi / 2;
+}
+function sleeve(parent, s, from, to) {
+  const a = new V(...from),
+    b = new V(...to),
+    axis = b.clone().sub(a);
+  const len = axis.length(),
+    forearm = group(parent, ...from);
+  forearm.quaternion.setFromUnitVectors(UP, axis.normalize());
+  const contour = [
+    [0, 0.08],
+    [0.1, 0.085],
+    [0.18, 0.077],
+    [0.24, 0.083],
+    [0.31, 0.072],
+    [0.48, 0.073],
+    [0.58, 0.065],
+    [0.64, 0.072],
+    [0.71, 0.06],
+    [0.76, 0.066],
+    [0.84, 0.05],
+    [0.94, 0.048],
+    [1, 0.043],
+  ];
+  clothPart(
+    forearm,
+    fabric,
+    contour.map(([t, r]) => [len * t, r, r * 0.96]),
+    0.0037,
+    18,
+  );
+  tube(forearm, band, [0, len * 0.84, 0], [0, len * 0.96, 0], 0.054, 0.049);
+  tube(forearm, gunmetal, [0, len * 0.855, 0], [0, len * 0.88, 0], 0.055);
+  const joint = group(parent, ...from);
+  joint.rotation.x = 0.47;
+  box(joint, band, 0.051 * s, 0, 0.006, 0.081, 0.14, 0.127, 0.034);
+  box(joint, hard, 0.089 * s, 0, 0.005, 0.024, 0.111, 0.087, 0.011);
+  for (let j = -1; j <= 1; j++) box(joint, gunmetal, 0.102 * s, 0.022 * j, 0.005, 0.006, 0.007, 0.054);
+  const glove = group(parent, ...to);
+  glove.rotation.z = s === 1 ? -0.1 : 0.7;
+  box(glove, boot, 0, 0, 0, 0.094, 0.092, 0.123, 0.039);
+  box(glove, band, 0.041 * s, 0.002, 0.01, 0.024, 0.069, 0.082, 0.011);
+  for (let j = 0; j < 4; j++) {
+    const z = -0.045 + j * 0.024;
+    tube(glove, boot, [s * 0.045, -0.012, z], [s * 0.017, -0.051, z - 0.004], 0.014, 0.011, 8);
+    tube(glove, band, [s * 0.017, -0.051, z - 0.004], [-s * 0.026, -0.052, z - 0.004], 0.011, 0.01, 8);
+    box(glove, hard, 0.052 * s, 0.005, z, 0.01, 0.029, 0.016);
+  }
+  tube(glove, boot, [-s * 0.028, 0.014, 0.036], [-s * 0.044, 0.028, -0.019], 0.019, 0.015);
+}
+// A separate, low-sided silhouette replaces the old merged full-detail duplicate.
+function distantPatrol(parent) {
+  const g = group(parent),
+    shirt = 0x524843,
+    gear = 0x333936;
+  tube(g, shirt, [0, 0.84, 0], [0, 1.43, -0.056], 0.173, 0.224, 8);
+  box(g, gear, 0, 1.235, -0.048, 0.434, 0.419, 0.328);
+  tube(g, 0x302a24, [0, 1.44, -0.062], [0, 1.68, -0.095], 0.103, 0.137, 9);
+  tube(g, 0x3d3832, [0, 1.65, -0.093], [0, 1.791, -0.09], 0.161, 0.105, 10);
+  box(g, black, 0, 1.611, -0.21, 0.222, 0.08, 0.068);
+  box(g, black, 0.106, 1.312, -0.454, 0.072, 0.087, 0.725);
+  for (const s of [-1, 1]) {
+    const foot = [s * 0.165, 0.115, 0.117 * s],
+      knee = [s * 0.133, 0.459, -0.042 + 0.071 * s];
+    tube(g, shirt, [s * 0.102, 0.945, 0], knee, 0.119, 0.095, 7);
+    tube(g, shirt, knee, foot, 0.091, 0.069, 7);
+    box(g, black, s * 0.165, 0.089, 0.117 * s - 0.046, 0.154, 0.163, 0.293);
+    const shoulder = [s * 0.214, 1.399, -0.074],
+      elbow = [s * 0.263, 1.092, -0.213];
+    tube(g, shirt, shoulder, elbow, 0.102, 0.079, 8);
+    tube(g, gear, elbow, [0.104, 1.283, s > 0 ? -0.333 : -0.576], 0.082, 0.055, 8);
+    box(g, 0xff6728, s * 0.311, 1.301, -0.122, 0.024, 0.084, 0.107);
+    box(g, gear, s * 0.109, 1.151, -0.231, 0.169, 0.194, 0.072);
+  }
+  batch(g);
+  g.visible = false;
+  return g;
+}
+
 function materials() {
   wear = grain('steel');
   groundMap = grain('asphalt');
@@ -411,7 +646,7 @@ function materials() {
   stone = worn(0xafafa8);
   rust = worn(0xbb5936, 0.63, 0.32);
   chrome = material(0xadb1ad, 0.29, 0.56);
-  rubber = 0x171d1b;
+  rubber = material(0x171d1b, 0.91, 0.005);
   black = 0x101515;
   glass = material(0x365061, 0.23, 0.47);
   painted = worn(0x7a8880, 0.35, 0.34);
@@ -437,8 +672,67 @@ function materials() {
     c.fillStyle = g;
     c.fillRect(0, 0, 128, 128);
   });
+  surfaceMaps();
 }
+// Draw all static contact shadows with a single shared quad. Vehicle and
+// character shadows stay attached to their moving parents.
+const staticShadows = [];
+function instanceContactShadows() {
+  if (!staticShadows.length) return;
+  const material = new T.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false, opacity: 0.87 });
+  const contacts = new T.InstancedMesh(new T.PlaneGeometry(1, 1), material, staticShadows.length);
+  const transform = new T.Object3D();
+  transform.rotation.x = -pi / 2;
+  staticShadows.forEach(([x, z, w, d], i) => {
+    transform.position.set(x, 0.026, z);
+    transform.scale.set(w, d, 1);
+    transform.updateMatrix();
+    contacts.setMatrixAt(i, transform.matrix);
+  });
+  contacts.computeBoundingSphere();
+  scene.add(contacts);
+  staticShadows.length = 0;
+}
+// Drive the whole flock from a single instanced geometry, including wing motion.
+let flock;
+const flockPart = new T.Object3D();
+function makeFlock() {
+  flock = new T.InstancedMesh(new T.SphereGeometry(1, 8, 5), material(0xffffff), 36);
+  flock.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  flock.frustumCulled = false;
+  for (let i = 0; i < 36; i++) flock.setColorAt(i, col(i % 3 === 0 ? 0xc8c4a9 : 0x364447));
+  scene.add(flock);
+  animateFlock(0);
+}
+function animateFlock(t) {
+  for (let i = 0; i < 12; i++) {
+    const a = t * 0.137 + i * 0.171,
+      x = cos(a) * (28 + i),
+      y = 15 + i * 0.58 + sin(a * 2),
+      z = sin(a) * 21 - 12;
+    const flap = sin(7 * t + i) * 0.38;
+    flockPart.position.set(x, y, z);
+    flockPart.scale.set(0.102, 0.085, 0.254);
+    flockPart.rotation.set(0, a + pi, 0, 'YXZ');
+    flockPart.updateMatrix();
+    flock.setMatrixAt(3 * i, flockPart.matrix);
+    for (let side of [-1, 1]) {
+      const width = 0.355 * cos(flap) * side;
+      flockPart.position.set(x - width * cos(a), y + 0.355 * sin(flap), z + width * sin(a));
+      flockPart.scale.set(0.423, 0.03, 0.12);
+      flockPart.rotation.z = flap * side;
+      flockPart.updateMatrix();
+      flock.setMatrixAt(3 * i + (side < 0 ? 1 : 2), flockPart.matrix);
+    }
+  }
+  flock.instanceMatrix.needsUpdate = true;
+}
+
 function shadow(p, x, z, w, d) {
+  if (p === scene) {
+    staticShadows.push([x, z, w, d]);
+    return;
+  }
   let s = put(
     p,
     new T.Mesh(
@@ -499,6 +793,13 @@ function carbine(p, sidearm = false) {
   box(g, black, 0, -0.078, -0.005, 0.052, 0.145, 0.073, 0.009).rotation.x = 0.25;
   box(g, hard, 0, -0.012, -0.094, 0.068, 0.055, 0.14, 0.007);
   if (sidearm) return batch(g);
+  for (const s of [-1, 1]) {
+    for (let j = 0; j < 5; j++) box(g, gunmetal, 0.033 * s, 0.007, -0.267 - j * 0.042, 0.005, 0.034, 0.01);
+    tube(g, hard, [0.027 * s, 0.093, -0.156], [0.051 * s, 0.093, -0.156], 0.021);
+  }
+  tube(g, lens, [0, 0.096, -0.228], [0, 0.096, -0.223], 0.029);
+  tube(g, gunmetal, [0, 0.117, -0.136], [0, 0.149, -0.136], 0.016);
+  tube(g, black, [0, 0.146, -0.136], [0, 0.153, -0.136], 0.021);
   box(g, gunmetal, 0, 0.01, -0.35, 0.058, 0.077, 0.27, 0.009);
   for (let j = 0; j < 13; j++) box(g, black, 0, 0.054, -0.088 - j * 0.03, 0.056, 0.013, 0.019);
   box(g, black, 0, -0.092, -0.189, 0.047, 0.147, 0.082, 0.009).rotation.x = 0.17;
@@ -566,6 +867,15 @@ function operator(type = 'hero') {
     box(shin, boot, 0, -0.415, -0.053, 0.158, 0.115, 0.286, 0.047);
     box(shin, rubber, 0, -0.468, -0.049, 0.165, 0.042, 0.306, 0.016);
     for (let k = 0; k < 6; k++) box(shin, band, 0, -0.31 - k * 0.017, -0.081 - k * 0.008, 0.123, 0.009, 0.018);
+    if (player) {
+      // Mud clings to the outer boot edge and the bottom of the trouser cuff.
+      for (let i = 0; i < 8; i++) {
+        const z = -0.153 + i * 0.029;
+        box(shin, mud, s * 0.079, -0.448 + 0.006 * sin(i * 3), z, 0.008, 0.012 + 0.011 * cos(i * 5), 0.034);
+      }
+      for (let i = 0; i < 5; i++)
+        box(shin, mud, s * 0.073, -0.27 + i * 0.009, -0.035 + 0.013 * i, 0.011, 0.014, 0.017);
+    }
     legs.push([thigh, shin]);
   }
   clothPart(body, camo, [
@@ -632,6 +942,26 @@ function operator(type = 'hero') {
       box(body, 0x6a6750, s * 0.102, 0.348, 0.356, 0.039, 0.022, 0.009);
     }
     box(body, black, -0.189, 0.41, 0.164, 0.072, 0.15, 0.098, 0.014);
+    for (let j = 0; j < 6; j++) box(body, gunmetal, -0.225, 0.394 + j * 0.011, 0.165, 0.009, 0.005, 0.061);
+    for (let sign of [-1, 1]) {
+      box(head, band, 0.106 * sign, 0.137, 0.018, 0.025, 0.017, 0.133, 0.006);
+      for (let j = 0; j < 4; j++)
+        box(head, black, 0.111 * sign, 0.148, -0.032 + j * 0.029, 0.009, 0.004, 0.017);
+      cable(
+        body,
+        band,
+        [
+          [0.133 * sign, 0.234, 0.282],
+          [0.163 * sign, 0.466, 0.258],
+          [0.136 * sign, 0.537, 0.074],
+          [0.134 * sign, 0.516, -0.127],
+          [0.143 * sign, 0.394, -0.18],
+        ],
+        0.014,
+      );
+      for (let i = 0; i < 9; i++)
+        box(body, 0xb8a783, sign * 0.157, 0.315 + i * 0.013, 0.295, 0.003, 0.007, 0.003);
+    }
     tube(body, rubber, [-0.207, 0.461, 0.174], [-0.25, 0.848, 0.168], 0.006, 0.003);
     cable(
       body,
@@ -647,27 +977,31 @@ function operator(type = 'hero') {
   // Helmet shell, side rails, straps, visor and comms.
   ball(head, rubber, 0, -0.013, 0, 0.112, 0.155, 0.132);
   ball(head, boot, 0, -0.066, -0.052, 0.108, 0.091, 0.106);
-  box(head, gunmetal, 0,-.069,-.144,.123,.088,.04,.017);
-  for(let i=-2;i<=2;i++){
-    box(head,black,0,-.071+i*.011,-.164,.086-.007*Math.abs(i),.006,.004,.001);
-    for(let s of [-1,1]){
-      tube(head,band,[s*.053,-.069,-.134],[s*.1,-.063,-.081],.029);
-      box(head,0x6e6d57,s*.043,.119+i*.011,-.171,.007,.006,.009)
+  box(head, gunmetal, 0, -0.069, -0.144, 0.123, 0.088, 0.04, 0.017);
+  for (let i = -2; i <= 2; i++) {
+    box(head, black, 0, -0.071 + i * 0.011, -0.164, 0.086 - 0.007 * Math.abs(i), 0.006, 0.004, 0.001);
+    for (let s of [-1, 1]) {
+      tube(head, band, [s * 0.053, -0.069, -0.134], [s * 0.1, -0.063, -0.081], 0.029);
+      box(head, 0x6e6d57, s * 0.043, 0.119 + i * 0.011, -0.171, 0.007, 0.006, 0.009);
     }
   }
-  for(let j=0;j<4;j++)box(head,gunmetal,0,.101+.011*j,-.2,.037,.005,.006);
-  box(body,black,0,.44,-.157,.197,.072,.017,.008);
-  if(player)label(body,'RAJAWALI',0,.441,-.17,.169,.047,'#eee7c8','',pi);
-  for(let j=-1;j<=1;j++){
-    box(body,0x696958,j*.095,.228,-.226,.029,.049,.01,.004);
-    box(body,black,j*.095,.223,-.233,.021,.018,.006,.002);
-    for(let i=0;i<3;i++)box(body,band,j*.095,.266+i*.031,-.236,.078,.008,.006)
+  for (let j = 0; j < 4; j++) box(head, gunmetal, 0, 0.101 + 0.011 * j, -0.2, 0.037, 0.005, 0.006);
+  box(body, black, 0, 0.44, -0.157, 0.197, 0.072, 0.017, 0.008);
+  if (player) label(body, 'RAJAWALI', 0, 0.441, -0.17, 0.169, 0.047, '#eee7c8', '', pi);
+  for (let j = -1; j <= 1; j++) {
+    box(body, 0x696958, j * 0.095, 0.228, -0.226, 0.029, 0.049, 0.01, 0.004);
+    box(body, black, j * 0.095, 0.223, -0.233, 0.021, 0.018, 0.006, 0.002);
+    for (let i = 0; i < 3; i++) box(body, band, j * 0.095, 0.266 + i * 0.031, -0.236, 0.078, 0.008, 0.006);
   }
   ball(head, skin, 0, 0.008, -0.079, 0.108, 0.059, 0.077);
   box(head, black, 0, 0.013, -0.117, 0.228, 0.078, 0.091, 0.032);
   for (let s of [-1, 1]) {
-    box(head, lens, 0.052 * s, 0.013, -0.158, 0.103, 0.052, 0.027, 0.012).rotation.set(.04, -s * 0.24, s*.117);
-    box(head, 0xc78b54, 0.051 * s, 0.029, -0.171, 0.078, 0.002, 0.002).rotation.set(.04, -s * 0.24, s*.117);
+    box(head, lens, 0.052 * s, 0.013, -0.158, 0.103, 0.052, 0.027, 0.012).rotation.set(
+      0.04,
+      -s * 0.24,
+      s * 0.117,
+    );
+    box(head, 0xc78b54, 0.051 * s, 0.029, -0.171, 0.078, 0.002, 0.002).rotation.set(0.04, -s * 0.24, s * 0.117);
     ball(head, black, 0.107 * s, 0, 0, 0.033, 0.069, 0.06);
     ball(head, helmet, 0.127 * s, 0, 0, 0.026, 0.058, 0.049);
     tube(head, band, [s * 0.103, 0.048, -0.064], [s * 0.084, -0.103, -0.053], 0.012);
@@ -698,6 +1032,16 @@ function operator(type = 'hero') {
     pistol = player ? carbine(arms, true) : null;
   rifle.position.set(0.114, 0.367, -0.376);
   if (pistol) pistol.position.set(0.114, 0.368, -0.413);
+  if (player) {
+    const optic = group(rifle);
+    tube(optic, gunmetal, [0, 0.096, -0.218], [0, 0.096, -0.302], 0.035, 0.052);
+    tube(optic, black, [0, 0.096, -0.302], [0, 0.096, -0.353], 0.052);
+    tube(optic, lens, [0, 0.096, -0.354], [0, 0.096, -0.351], 0.044);
+    tube(optic, black, [0, 0.096, -0.073], [0, 0.096, -0.012], 0.04);
+    tube(optic, lens, [0, 0.096, -0.013], [0, 0.096, -0.009], 0.033);
+    batch(optic);
+    optic.name = 'longOptic';
+  }
   for (let s of [-1, 1]) {
     let a = [s * 0.217, 0.448, 0],
       b = s === 1 ? [0.313, 0.246, -0.174] : [-0.185, 0.21, -0.299],
@@ -705,23 +1049,17 @@ function operator(type = 'hero') {
     tube(arms, camo, a, b, 0.101, 0.079, 20);
     ball(arms, camo, ...a, 0.097, 0.094, 0.107);
     ball(arms, camo, ...b, 0.082);
-    tube(arms, camo, b, c, 0.083, 0.048, 20);
-    ball(arms, boot, ...c, 0.055, 0.059, 0.082);
-    for (let j = 1; j < 5; j++)
-      ball(
-        arms,
-        camo,
-        ...b.map((n, i) => mix(n, c[i], j / 6)),
-        0.085 - j * 0.007,
-        0.078 - j * 0.005,
-        0.08 - j * 0.005,
-      );
+    if (player) sleeve(arms, s, b, c);
+    else {
+      tube(arms, camo, b, c, 0.083, 0.048, 12);
+      ball(arms, boot, ...c, 0.055, 0.059, 0.082);
+    }
     const up = new V(...a).sub(new V(...b)).normalize();
-    const side = new V(1,0,0).projectOnPlane(up).normalize();
-    const center = new V(...a).lerp(new V(...b), .365).addScaledVector(side, s * .094);
+    const side = new V(1, 0, 0).projectOnPlane(up).normalize();
+    const center = new V(...a).lerp(new V(...b), 0.365).addScaledVector(side, s * 0.094);
     let patch = group(arms, ...center.toArray());
     patch.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(side, up, side.clone().cross(up)));
-    box(patch, camo, -s*.012, 0, 0, .026,.141,.131,.012);
+    box(patch, camo, -s * 0.012, 0, 0, 0.026, 0.141, 0.131, 0.012);
     box(patch, band, 0, 0, 0, 0.017, 0.118, 0.113, 0.006);
     box(patch, enemy ? 0xff6728 : player ? 0xdf2720 : 0x80d7e3, s * 0.011, 0.018, 0, 0.009, 0.033, 0.089);
     box(patch, enemy ? 0xff6728 : 0xe8e4d8, s * 0.011, -0.015, 0, 0.009, 0.033, 0.089);
@@ -740,6 +1078,29 @@ function operator(type = 'hero') {
     batch(b);
   }
   shadow(root, 0, 0, 1.17, 0.92);
+  return bindPose({ root, body, hip, head, arms, legs, rifle, pistol });
+}
+// Share geometry and materials while each patrol keeps independent animation pivots.
+function clonePatrol(original) {
+  const root = original.root.clone();
+  const peers = new Map(),
+    nodes = [];
+  original.root.traverse((node) => nodes.push(node));
+  let i = 0;
+  root.traverse((node) => peers.set(nodes[i++], node));
+  return bindPose({
+    root,
+    body: peers.get(original.body),
+    hip: peers.get(original.hip),
+    head: peers.get(original.head),
+    arms: peers.get(original.arms),
+    rifle: peers.get(original.rifle),
+    legs: original.legs.map((pair) => pair.map((node) => peers.get(node))),
+    pistol: null,
+  });
+}
+function bindPose({ root, body, hip, head, arms, legs, rifle, pistol }) {
+  const longOptic = rifle.getObjectByName('longOptic');
   function pose(t, stride = 0, low = 0, aim = 0, kick = 0, reload = 0, hurt = 0, ride = 0, side = false) {
     hip.position.y = 0.92 + Math.abs(sin(t)) * 0.042 * stride - low * 0.245 + ride * 0.15;
     body.rotation.x = -0.1 - 0.16 * stride - 0.25 * low + hurt * 0.32 + sin(t * 0.42) * 0.012;
@@ -751,6 +1112,7 @@ function operator(type = 'hero') {
     arms.position.y = aim * 0.084;
     arms.position.z = aim * 0.056;
     if (pistol) {
+      if (longOptic) longOptic.visible = weapon === 1;
       pistol.visible = side;
       rifle.visible = !side;
     }
@@ -807,6 +1169,29 @@ function motor() {
     tube(shell, chrome, [x * 3, 1.21, -0.4], [x * 4, 1.407, -0.49], 0.008);
     ball(shell, glass, x * 4, 1.42, -0.49, 0.064, 0.05, 0.022);
   }
+  for (const s of [-1, 1]) {
+    cable(
+      shell,
+      black,
+      [
+        [0.29 * s, 1.208, -0.412],
+        [0.204 * s, 1.08, -0.49],
+        [0.16 * s, 0.85, -0.603],
+        [0.11 * s, 0.367, -0.8],
+      ],
+      0.009,
+    );
+    tube(shell, rubber, [s * 0.244, 1.201, -0.414], [s * 0.379, 1.225, -0.389], 0.033);
+    box(shell, gunmetal, 0.229 * s, 0.39, 0.081, 0.172, 0.037, 0.117);
+    for (let i = 0; i < 7; i++)
+      tube(
+        shell,
+        gunmetal,
+        [s * 0.113, 0.49 + i * 0.037, 0.548 - i * 0.024],
+        [s * 0.113, 0.5 + i * 0.037, 0.541 - i * 0.024],
+        0.061,
+      );
+  }
   box(shell, gunmetal, 0, 0.562, -0.068, 0.364, 0.384, 0.462, 0.078);
   for (let i = 0; i < 7; i++) box(shell, chrome, 0, 0.469 + i * 0.031, -0.135, 0.383, 0.009, 0.36);
   box(shell, rust, 0, 0.892, -0.284, 0.402, 0.344, 0.563, 0.096).rotation.x = 0.24;
@@ -825,7 +1210,7 @@ function motor() {
 function automobile(kind) {
   let truck = kind === 'truck',
     police = kind === 'patrol',
-    body = police ? 0xcfd6d3 : truck ? rust : painted;
+    body = police ? wetPaint : truck ? rust : painted;
   let p = new T.Group(),
     shell = group(p),
     wheels = [];
@@ -873,6 +1258,12 @@ function automobile(kind) {
     }
     box(shell, red, s * 0.882, 1.065, 2.262, 0.159, 0.311, 0.068, 0.025);
     box(shell, gunmetal, s * 0.653, 2.081, 0.53, 0.066, 0.071, 2.647);
+    pool(p, s * 0.737, -3.99, 1.67, 4.21);
+    tube(shell, black, [s * 0.29, 1.335, -1.302], [s * 0.702, 1.371, -1.283], 0.016);
+    tube(shell, gunmetal, [s * 0.111, 1.349, -1.308], [s * 0.769, 1.388, -1.282], 0.012);
+    for (let k = 0; k < 6; k++) box(shell, black, s * 0.629, 1.33, -1.592 + k * 0.055, 0.294, 0.013, 0.024);
+    for (let k = 0; k < 4; k++) box(shell, gunmetal, 0.886 * s, 1.008 + 0.064 * k, 2.298, 0.15, 0.007, 0.013);
+    box(shell, black, s * 0.993, 0.655, 0, 0.014, 0.051, 1.869);
     if (police) box(shell, 0x255287, s * 0.997, 0.888, 0, 0.013, 0.165, 1.94);
   }
   for (let j = -5; j <= 5; j++) box(shell, gunmetal, j * 0.093, 1.017, -2.28, 0.058, 0.303, 0.055);
@@ -916,7 +1307,7 @@ function mount() {
     shell = group(p),
     wheels = [],
     legs = [],
-    tan = 0x814c32,
+    tan = coatHair,
     mane = 0x2c211e;
   ball(shell, tan, 0, 1.264, 0, 0.389, 0.471, 0.922);
   ball(shell, tan, 0, 1.265, 0.552, 0.408, 0.449, 0.497);
@@ -929,6 +1320,32 @@ function mount() {
   for (let s of [-1, 1]) {
     tube(shell, tan, [s * 0.108, 2.176, -1.089], [s * 0.142, 2.461, -1.081], 0.074, 0.008);
     ball(shell, black, s * 0.176, 2.094, -1.26, 0.03);
+    ball(shell, 0xbdb4a3, s * 0.201, 2.105, -1.267, 0.006);
+    cable(
+      shell,
+      boot,
+      [
+        [0.152 * s, 1.872, -1.441],
+        [0.181 * s, 2.017, -1.308],
+        [0.183 * s, 2.11, -1.13],
+        [0.109 * s, 2.279, -1.077],
+      ],
+      0.019,
+    );
+    tube(shell, chrome, [s * 0.152, 1.904, -1.416], [s * 0.19, 1.904, -1.416], 0.036);
+    box(shell, boot, s * 0.36, 1.457, 0.011, 0.095, 0.334, 0.514, 0.035).rotation.z = s * 0.245;
+    cable(
+      shell,
+      band,
+      [
+        [s * 0.282, 1.674, -0.034],
+        [s * 0.408, 1.35, -0.018],
+        [s * 0.416, 1.075, -0.064],
+      ],
+      0.027,
+    );
+    const stirrup = mesh(shell, new T.TorusGeometry(0.087, 0.012, 6, 20), chrome, s * 0.416, 1.004, -0.064);
+    stirrup.rotation.y = pi / 2;
     ball(shell, black, s * 0.09, 1.893, -1.608, 0.032);
     cable(
       shell,
@@ -977,7 +1394,6 @@ let scene,
   hero,
   assets,
   ground,
-  birds = [],
   trees = [],
   enemies = [],
   vehicles = [],
@@ -1003,9 +1419,9 @@ function atmosphere() {
   scene.fog = new T.FogExp2(0xafaaa0, 0.009);
   sun = put(scene, new T.DirectionalLight(0xffd494, 3.3), 32, 42, -72);
   scene.add(sun.target);
-  sun.castShadow = true;
-  Object.assign(sun.shadow.camera, { left: -34, right: 34, bottom: -34, top: 34, near: 0.5, far: 240 });
-  sun.shadow.mapSize.set(2048, 2048);
+  configureShadows();
+  Object.assign(sun.shadow.camera, { left: -25, right: 25, bottom: -25, top: 25, near: 0.5, far: 240 });
+  sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 0.026;
   sun.shadow.bias = -0.00019;
   hemi = put(scene, new T.HemisphereLight(0xfff3df, 0x8a979e, 1.7));
@@ -1040,6 +1456,7 @@ function atmosphere() {
   ground = mesh(scene, new T.PlaneGeometry(116, 130), material(0xffffff, 0.62, 0.07, groundMap), 0, 0, 0);
   ground.rotation.x = -pi / 2;
   ground.castShadow = false;
+  ground.material.roughnessMap = puddles;
   ground.material.bumpMap = groundMap;
   ground.material.bumpScale = 0.029;
   let sh = Reflector.ReflectorShader;
@@ -1050,25 +1467,31 @@ function atmosphere() {
     clipBias: 0.002,
     shader: {
       ...sh,
-      uniforms: { ...sh.uniforms, grain: { value: null }, wet: { value: 1 } },
+      uniforms: { ...sh.uniforms, grain: { value: null }, maskTex: { value: null }, wet: { value: 1 } },
       vertexShader: sh.vertexShader
         .replace('void main()', 'varying vec2 st;void main()')
         .replace('vUv =', 'st=uv;vUv ='),
       fragmentShader: sh.fragmentShader
-        .replace('void main()', 'varying vec2 st; uniform sampler2D grain;uniform float wet;void main()')
+        .replace(
+          'void main()',
+          'varying vec2 st; uniform sampler2D grain,maskTex;uniform float wet;void main()',
+        )
         .replace(
           'vec4 base = texture2DProj( tDiffuse, vUv );',
-          `float grainy=texture2D(grain,st*26.).r;float puddle=texture2D(grain,st*3.).r;
- vec2 offset=(vec2(grainy,puddle)-.067)*.125;
+          `float grainy=texture2D(grain,st*26.).r;float puddle=texture2D(maskTex,st*vec2(9.,10.)).g;
+ vec2 offset=(vec2(grainy)-.067)*.055;
  vec4 base=texture2D(tDiffuse,vUv.xy/vUv.w+offset);`,
         )
         .replace(
           'vec4( blendOverlay( base.rgb, color ), 1.0 )',
-          'vec4(base.rgb,wet*clamp(.56-(puddle-.026)*6.-grainy*.92,.04,.5))',
+          'vec4(base.rgb,wet*(1.-smoothstep(.24,.82,puddle))*.44)',
         ),
     },
   });
   mirror.material.uniforms.grain.value = groundMap;
+  mirror.material.uniforms.maskTex.value = puddles;
+  mirror.userData.supported = !!renderer.extensions?.has('EXT_color_buffer_float');
+  mirror.visible = false;
   mirror.rotation.x = -pi / 2;
   mirror.position.y = 0.007;
   mirror.material.transparent = true;
@@ -1187,6 +1610,12 @@ function port() {
       box(p, ochre, s * 4.079, 1.46, z + 0.22, 0.215, 2.85, 0.48);
       box(p, light, s * 3.678, 4.949, z + 0.29, 1.023, 0.112, 0.184);
       glow(p, s * 3.678, 4.929, z + 0.49, 2.4);
+      pool(scene, s * 3.678, z + 0.45, 4.3, 7);
+      for (let j = 0; j < 6; j++) {
+        const edge = 4.092 * s;
+        box(p, black, edge, 0.321 + j * 0.434, z + 0.467, 0.215, 0.148, 0.016).rotation.z = -s * 0.38;
+        box(p, rust, s * 11.83, 0.21 + j * 1.163, z + 0.351, 0.122, 0.143, 0.051);
+      }
     }
     box(p, iron, 6.1 * s, 8.27, -2, 12.87, 0.351, 26.01).rotation.z = -s * 0.143;
     for (let j = -14; j <= 10; j += 4)
@@ -1226,6 +1655,20 @@ function port() {
         box(g, 0xe7b150, k * 5.541, 2.386, 1.337 * s, 0.269, 0.229, 0.015);
         for (let j = 0; j < 4; j++)
           box(g, 0xb2b5a5, k * 5.438, 1.977 - j * 0.093, 1.341 * s, 0.468 - j * 0.052, 0.032, 0.014);
+      }
+      for (let k of [-1, 1]) {
+        for (let j = 0; j < 4; j++)
+          box(
+            g,
+            rust,
+            k * (5.737 - j * 0.048),
+            2.553 - j * 0.06,
+            s * 1.346,
+            0.038,
+            0.192 + 0.19 * sin(j + z),
+            0.009,
+          );
+        for (let y of [0.291, 2.416]) box(g, gunmetal, s * 6.056, y, k * 0.879, 0.051, 0.118, 0.216);
       }
       for (let j of [0, 2.674]) box(g, iron, 0, j + 0.039, s * 1.239, 12.037, 0.096, 0.146);
       for (let j of [-0.89, -0.334, 0.334, 0.89]) box(g, 0x888982, s * 6.016, 1.382, j, 0.071, 2.52, 0.054);
@@ -1343,16 +1786,8 @@ function port() {
         rnd(0.06, 0.237),
       ).rotation.y = rnd(0, pi);
   }
-  for (let i = 0; i < 12; i++) {
-    let bird = group(scene);
-    ball(bird, off, 0, 0, 0, 0.091, 0.083, 0.231);
-    for (let s of [-1, 1]) {
-      let pivot = group(bird);
-      ball(pivot, off, 0.286 * s, 0.028, 0, 0.326, 0.033, 0.105);
-      ball(pivot, iron, 0.672 * s, -0.012, 0.054, 0.15, 0.022, 0.081).rotation.z = -0.14 * s;
-    }
-    birds.push(bird);
-  }
+  instanceContactShadows();
+  makeFlock();
   batch(p);
   staticTargets.push(...p.children.filter((o) => o.isMesh));
   staticTargets.push(ground);
@@ -1421,6 +1856,9 @@ function portLighting() {
     }
   }
   batch(city);
+  city.traverse((o) => {
+    o.castShadow = o.receiveShadow = false;
+  });
 }
 function dockDetails(p) {
   const orange = 0xf3992b,
@@ -1494,6 +1932,33 @@ function dockDetails(p) {
 }
 // Articulated preview of the actual playable model.
 let studio;
+const modelView = { yaw: pi - 0.56, distance: 2.28, drag: null };
+const overModel = (e) =>
+  view === 'bag' &&
+  innerWidth > 820 &&
+  e.clientX > innerWidth * 0.51 &&
+  !e.target.closest('.panel,button,select,input,a');
+document.addEventListener('pointerdown', (e) => {
+  if (!overModel(e) || e.button !== 0) return;
+  modelView.drag = e.clientX;
+  e.target.setPointerCapture?.(e.pointerId);
+});
+document.addEventListener('pointermove', (e) => {
+  if (modelView.drag === null || view !== 'bag') return;
+  modelView.yaw += (e.clientX - modelView.drag) * 0.011;
+  modelView.drag = e.clientX;
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  document.addEventListener(type, () => (modelView.drag = null));
+document.addEventListener(
+  'wheel',
+  (e) => {
+    if (!overModel(e)) return;
+    e.preventDefault();
+    modelView.distance = clamp(modelView.distance * Math.exp(Math.sign(e.deltaY) * 0.095), 1.18, 4.15);
+  },
+  { passive: false },
+);
 function inspect(t) {
   if (!studio) {
     let room = new T.Scene(),
@@ -1514,10 +1979,12 @@ function inspect(t) {
   const { room, cam, op } = studio;
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
-  const offset = cam.aspect * 0.222;
-  cam.position.set(-offset, 1.558, 2.141);
-  cam.lookAt(-offset, 1.356, 0);
-  op.root.rotation.y = pi - 0.56 + sin(t * 0.00047) * 0.512;
+  const z = modelView.distance,
+    offset = cam.aspect * 0.12 * z;
+  const height = mix(1.506, 0.94, clamp((z - 1.4) / 2.35));
+  cam.position.set(-offset, height + 0.145, z);
+  cam.lookAt(-offset, height, 0);
+  op.root.rotation.y = modelView.yaw;
   op.pose(t * 0.001, 0, 0, 0.28, 0, 0, 0, 0, weapon === 2);
   renderer.render(room, cam);
 }
@@ -1615,6 +2082,7 @@ let hp = 100,
   prone = false,
   duck = false,
   wet = 0.56,
+  concealment = 0.56,
   day = 1,
   scale = 1,
   qLevel = 3,
@@ -1738,6 +2206,7 @@ function studioLoop(now) {
   }
 }
 function openMenu(next) {
+  modelView.drag = null;
   view = next;
   bindNext = '';
   keys = {};
@@ -1778,7 +2247,7 @@ function openMenu(next) {
       field('lang', 'Bahasa / Language', ['Indonesia', 'English']) +
       field('difficulty', lang('Kesulitan', 'Difficulty'), ['Easy', 'Medium', 'Hard', 'Hardcore']) +
       field('quality', lang('Grafis', 'Graphics'), [
-        'Auto',
+        'Auto · GTX 1650',
         'Ultra Low',
         'Low',
         'Medium',
@@ -1818,8 +2287,8 @@ function openMenu(next) {
     text =
       '<p>' +
       lang(
-        'Pilih aksi, lalu tekan tombol baru. Esc untuk batal.',
-        'Select an action and press a new key. Esc to cancel.',
+        'F3 statistik · F8 rekam 30 detik · F9 simpan JSON. Pilih aksi, lalu tekan tombol baru. Esc untuk batal.',
+        'F3 statistics · F8 record 30 seconds · F9 save JSON. Select an action and press a new key. Esc to cancel.',
       ) +
       '</p>' +
       Object.keys(defaultKeys)
@@ -1869,6 +2338,11 @@ function openMenu(next) {
     head = lang('Perlengkapan', 'Loadout');
     tag = rupiah(profile.cash) + '  /  ' + profile.xp + ' XP';
     text =
+      (innerWidth > 820
+        ? '<p class="rotateHint">' +
+          lang('Seret model untuk memutar · roda mouse untuk zoom', 'Drag to rotate · scroll to zoom') +
+          '</p>'
+        : '') +
       arsenal
         .map(([name], i) =>
           button(
@@ -2035,7 +2509,7 @@ function remap(code) {
     openMenu('keys');
     return;
   }
-  if ((other && other !== bindNext) || /^Digit[123]$|^F11$/.test(code)) {
+  if ((other && other !== bindNext) || /^Digit[123]$|^F(3|8|9|11)$/.test(code)) {
     document.querySelector('[data-do="key-' + bindNext + '"]').textContent = lang('Terpakai', 'In use');
     return;
   }
@@ -2108,7 +2582,7 @@ function resume() {
   show('menu', false);
   show('world');
   show('hud');
-  old = performance.now();
+  resetSampling();
   if (mixBus) mixBus.gain.value = opt.volume / 100;
 }
 function notify(s, t = 2) {
@@ -2226,7 +2700,7 @@ function init() {
   hero = operator();
   scene.add(hero.root);
   const agent = (x, z, t) => {
-    let a = operator(t);
+    const a = t === 'enemy' && enemies.length ? clonePatrol(enemies[0]) : operator(t);
     scene.add(a.root);
     a.root.position.set(x, 0, z);
     a.x = x;
@@ -2238,15 +2712,12 @@ function init() {
     a.mark = 0;
     a.dead = 0;
     a.seed = rnd(0, tau);
-    if (t !== 'source') {
-      let far = group(scene);
-      let copy = a.root.clone();
-      copy.children.filter((o) => o.isMesh && o.material.transparent).forEach((o) => copy.remove(o));
-      copy.position.set(0, 0, 0);
-      far.add(copy);
-      batch(far);
-      a.far = far;
-      far.visible = false;
+    if (t === 'enemy') {
+      if (!enemies.length) a.far = distantPatrol(scene);
+      else {
+        a.far = enemies[0].far.clone();
+        scene.add(a.far);
+      }
     }
     return a;
   };
@@ -2262,8 +2733,11 @@ function init() {
     if (type === 'truck') convoy = v;
     else vehicles.push(v);
   }
+  const sparkShape = new T.IcosahedronGeometry(1, 0);
   for (let i = 0; i < 42; i++) {
     let s = ball(scene, 0x56565a, 0, -4, 0, 0.035);
+    s.geometry = sparkShape;
+    s.castShadow = s.receiveShadow = false;
     s.visible = false;
     pads.push(s);
   }
@@ -2288,21 +2762,182 @@ function sparks(pos, n = 6) {
       new V(rnd(-2, 2), rnd(0.6, 3), rnd(-2, 2)),
     );
 }
+// Profile policy is independent of reported CPU count and uses the actual frame interval.
+function renderRatio(width, height, dpr, fraction) {
+  return Math.min(dpr, Math.sqrt(2073600 / Math.max(1, width * height))) * fraction;
+}
+function configureShadows() {
+  const side = [0, 0, 0, 1024, 1536, 2048][qLevel];
+  renderer.shadowMap.enabled = !!side;
+  if (!sun) return;
+  sun.castShadow = !!side;
+  const map = sun.shadow;
+  if (map.mapSize.x !== side) {
+    map.map?.dispose();
+    map.map = null;
+    map.mapSize.setScalar(side || 1024);
+    map.needsUpdate = true;
+  }
+}
 function resize(reset = false) {
   if (!renderer) return;
   if (reset) {
-    qLevel = opt.quality || ((navigator.hardwareConcurrency || 6) < 5 ? 2 : 4);
-    scale = [1, 0.54, 0.7, 0.86, 1, 1.25][qLevel];
-    renderer.shadowMap.enabled = qLevel >= 3;
+    qLevel = opt.quality || 3;
+    scale = [0.8, 0.55, 0.7, 0.8, 1, 1][qLevel];
+    configureShadows();
+    resetSampling();
   }
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.55) * scale);
+  const ratio = renderRatio(innerWidth, innerHeight, devicePixelRatio, scale);
+  renderer.setPixelRatio(ratio);
   renderer.setSize(innerWidth, innerHeight, false);
   $('world').style.width = '100%';
   $('world').style.height = '100%';
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
-window.addEventListener('resize', () => resize(true));
+window.addEventListener('resize', () => resize());
+const qualityNames = ['Auto', 'Ultra Low', 'Low', 'Medium', 'High', 'Cinematic'];
+const monitor = { show: false, capture: null, report: null, recent: [], ms: 0, n: 0, fast: 0, since: 0 };
+function resetSampling() {
+  monitor.recent.length = 0;
+  monitor.ms = monitor.n = monitor.fast = monitor.since = 0;
+  old = 0;
+}
+function summarize(times) {
+  const a = times.slice().sort((a, b) => a - b);
+  const sum = a.reduce((s, n) => s + n, 0);
+  return {
+    frames: a.length,
+    durationMs: Math.round(sum),
+    fps: +((1000 * a.length) / sum).toFixed(2),
+    p95Ms: +a[Math.ceil(a.length * 0.95) - 1].toFixed(2),
+    maxMs: +a.at(-1).toFixed(2),
+    over50Ms: a.filter((n) => n > 50).length,
+  };
+}
+function metricsHeader() {
+  const canvas = $('world');
+  return {
+    quality: qualityNames[opt.quality],
+    width: canvas.width,
+    height: canvas.height,
+    scale: +scale.toFixed(3),
+    viewport: [innerWidth, innerHeight],
+    weather: opt.weather,
+    clock: opt.clock,
+    stage: profile.stage,
+    wet: +wet.toFixed(2),
+    sunShadow: sun.castShadow ? sun.shadow.mapSize.x : 0,
+    planar: mirror.visible,
+  };
+}
+function performanceKey(code) {
+  if (code === 'F3') {
+    monitor.show = !monitor.show;
+    monitor.since = 1000;
+    show('perf', monitor.show);
+  } else if (code === 'F8') {
+    if (monitor.capture) return;
+    monitor.capture = {
+      started: new Date().toISOString(),
+      initial: metricsHeader(),
+      duration: 0,
+      times: [],
+      changes: [],
+    };
+    monitor.report = null;
+    monitor.show = true;
+    show('perf', true);
+    notify(lang('Rekam 30 detik', 'Recording 30 seconds'));
+  } else if (code === 'F9') {
+    if (!monitor.report) return notify(lang('Selesaikan rekaman F8', 'Finish an F8 capture first'));
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(monitor.report, null, 2)], { type: 'application/json' }),
+    );
+    link.download = 'Garis-Senyap-' + Date.now() + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  }
+}
+function sampleFrame(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return;
+  const m = monitor,
+    c = m.capture;
+  if (c) {
+    c.times.push(ms);
+    c.duration += ms;
+    const prior = c.changes.at(-1) || c.initial;
+    if (
+      prior.width !== $('world').width ||
+      prior.height !== $('world').height ||
+      prior.quality !== qualityNames[opt.quality]
+    )
+      c.changes.push({ atMs: Math.round(c.duration), ...metricsHeader() });
+    if (c.duration >= 30000) {
+      m.report = {
+        version: '0.2-local',
+        started: c.started,
+        ...summarize(c.times),
+        initial: c.initial,
+        changes: c.changes,
+        final: metricsHeader(),
+        frameTimesMs: c.times.map((n) => +n.toFixed(2)),
+      };
+      m.capture = null;
+      notify(lang('Rekaman selesai · F9 simpan JSON', 'Captured · F9 save JSON'), 5);
+    }
+  }
+  if (m.show) {
+    m.recent.push(ms);
+    if (m.recent.length > 150) m.recent.shift();
+    m.since += ms;
+    if (m.since >= 400) {
+      const s = summarize(m.recent),
+        b = metricsHeader(),
+        info = renderer.info.render;
+      const status = m.capture
+        ? 'REC  ' + Math.floor(m.capture.duration / 1000) + ' / 30 s'
+        : m.report
+          ? 'F9  JSON    ' + m.report.fps + ' FPS    P95 ' + m.report.p95Ms + ' ms'
+          : lang('F8  Rekam 30 dtk', 'F8  Record 30 s');
+      txt(
+        'perf',
+        b.quality +
+          '    ' +
+          b.width +
+          ' × ' +
+          b.height +
+          '    ' +
+          s.fps +
+          ' FPS\nP95 ' +
+          s.p95Ms +
+          ' ms    ' +
+          info.calls +
+          ' calls    ' +
+          Math.round(info.triangles / 1000) +
+          'k tris\n' +
+          status,
+      );
+      m.since = 0;
+    }
+  }
+  if (opt.quality) return;
+  m.ms += ms;
+  m.n++;
+  if (m.ms < 3000) return;
+  const fps = (1000 * m.n) / m.ms;
+  m.fast = fps > 52 ? m.fast + 1 : 0;
+  const next = clamp(+(scale + (fps < 40 ? -0.05 : m.fast >= 2 ? 0.025 : 0)).toFixed(3), 0.6, 0.9);
+  m.ms = m.n = 0;
+  if (m.fast >= 2) m.fast = 0;
+  if (next !== scale) {
+    scale = next;
+    resize();
+  }
+}
+document.addEventListener('visibilitychange', resetSampling);
+
 function environment(dt) {
   const hh = opt.clock ? [0, 17.63, 13, 22.5][opt.clock] : (17.31 + elapsed / 116) % 24;
   let a = ((hh - 6) / 12) * pi,
@@ -2314,46 +2949,60 @@ function environment(dt) {
   u.time.value = elapsed;
   u.day.value = day;
   let rainPower = opt.weather ? [0, 0, 0.58, 1][opt.weather] : clamp(0.17 + 0.72 * sin(elapsed * 0.03 - 0.42));
-  wet = mix(wet, rainPower > 0.1 ? 1 : 0.47, dt * 0.24);
+  wet = mix(wet, rainPower > 0.1 ? 1 : 0.2, dt * 0.24);
+  // Keep detection ranges compatible with the previous mission tuning.
+  concealment = mix(concealment, rainPower > 0.1 ? 1 : 0.47, dt * 0.24);
   u.cloud.value = rainPower;
   sun.position.copy(P).addScaledVector(skyDir, 94);
   sun.target.position.copy(P);
   sun.intensity = day * (3.06 - rainPower * 1.58);
-  hemi.intensity = 0.53 + day * 1.56;
+  hemi.intensity = 0.69 + day * 1.39;
+  hemi.color.setHex(0x85a8e0).lerp(col(0xfff2df), day * (1 - rainPower * 0.53));
+  hemi.groundColor.setHex(0x676867).lerp(col(0xa9a090), day);
   sun.color.set(0xffc17e).lerp(col(0xfff6dc), Math.max(0, e));
   scene.environmentIntensity = 0.17 + 0.58 * day;
   scene.getObjectByName('skyfill').intensity = 0.37 + 0.92 * day;
   scene.fog.color.set(0x18283a).lerp(col(0xb8a08a), day);
   scene.fog.density = 0.0074 + rainPower * 0.006;
-  ground.material.roughness = 0.86 - 0.58 * wet;
+  poolMaterial.opacity = (0.1 + 0.31 * wet) * (1 - 0.48 * day);
+  ground.material.roughness = 0.97 - 0.35 * wet;
+  ground.material.color.setScalar(1 - 0.27 * wet);
+  hard.roughness = 0.61 - 0.24 * wet;
+  vest.color.setHex(0x777c6b).multiplyScalar(1 - 0.28 * wet);
+  vest.roughness = 0.91 - 0.21 * wet;
+  wetPaint.roughness = painted.roughness = 0.42 - 0.2 * wet;
+  boot.roughness = 0.79 - 0.32 * wet;
+  coatHair.roughness = 0.78 - 0.28 * wet;
+  mud.color.setHex(0x835838).multiplyScalar(0.72 + 0.28 * wet);
   fabric.roughness = 0.84 - 0.38 * wet;
   fabric.color.setScalar(1 - 0.25 * wet);
   boot.color.set(0x38352e).lerp(col(0x765336), clamp(walk * 0.002 + wet * 0.29));
-  mirror.visible = qLevel >= 3 && !drone;
-  mirror.material.uniforms.wet.value = wet;
+  mirror.visible = qLevel >= 4 && wet > 0.55 && !drone && mirror.userData.supported;
+  mirror.material.uniforms.wet.value = clamp((wet - 0.55) / 0.45);
+  const inCab = vehicle && !altView && ['suv', 'patrol', 'truck'].includes(vehicle.type);
+  const count = Math.floor([0, 380, 650, 1380, 2000, 2400][qLevel] * rainPower);
   rain.visible = rainPower > 0.07;
-  rain.position.set(P.x, -((elapsed * 18) % 25) + 3, P.z);
-  let rp = rain.geometry.attributes.position;
+  rain.position.set(P.x, 0, P.z);
+  rain.material.opacity = inCab ? 0.11 : 0.22 + 0.075 * rainPower;
   if (rain.visible) {
-    rain.position.y = 0;
-    for (let i = 0; i < rp.count; i += 2) {
+    // Hide individual drops under the warehouse roof, keeping the outdoor rain visible.
+    const rp = rain.geometry.attributes.position;
+    for (let i = 0; i < count * 2; i += 2) {
+      const x = rp.getX(i) + P.x,
+        z = rp.getZ(i) + P.z;
+      const underRoof = Math.abs(x) < 12.5 && z > -15 && z < 11;
       let y = rp.getY(i) - dt * 19;
-      if (y < 0) y += 25;
+      if (underRoof && y < 9) y = 9 + ((y + 16) % 16);
+      else if (y < 0) y += 25;
       rp.setY(i, y);
       rp.setY(i + 1, y - 0.42);
     }
     rp.needsUpdate = true;
-    rain.geometry.setDrawRange(0, Math.floor(2400 * rainPower * (qLevel < 3 ? 0.25 : 1)) * 2);
+    rain.geometry.setDrawRange(0, count * 2);
   }
   for (let i = 0; i < trees.length; i++)
     trees[i].rotation.z = sin(elapsed * 1.32 + i) * (0.029 + 0.062 * rainPower);
-  birds.forEach((b, i) => {
-    let a = elapsed * 0.137 + i * 0.171;
-    b.position.set(cos(a) * (28 + i), 15 + i * 0.58 + sin(a * 2), sin(a) * 21 - 12);
-    b.rotation.y = a + pi;
-    b.children[1].rotation.z = sin(7 * elapsed + i) * 0.38;
-    b.children[2].rotation.z = -b.children[1].rotation.z;
-  });
+  animateFlock(elapsed);
   if (mixBus) {
     weatherGain.gain.value = (0.009 + 0.061 * rainPower) * (vehicle && !altView ? 0.44 : 1);
     engineGain.gain.value = vehicle && vehicle.type !== 'horse' && vehicle.fuel > 0 ? 0.155 : 0;
@@ -2650,7 +3299,8 @@ function ai(dt) {
     a.stun = Math.max(0, a.stun - dt);
     a.alert = Math.max(0, a.alert - dt);
     let sees = segment(pos, P, walls, crouch > 0.6 ? 0.79 : 1.42) >= d - 0.02;
-    let range = (13 + opt.difficulty * 2.16) * (1 - crouch * 0.58) * (0.65 + day * 0.35) * (1 - 0.25 * wet);
+    let range =
+      (13 + opt.difficulty * 2.16) * (1 - crouch * 0.58) * (0.65 + day * 0.35) * (1 - 0.25 * concealment);
     if (sees && (d < range || (d < 29 && a.alert > 0)) && profile.stage !== 6) {
       a.alert = 3;
       combat = 4;
@@ -2684,7 +3334,7 @@ function ai(dt) {
       a.x = pos.x;
       a.z = pos.z;
     }
-    a.far.visible = d > 24;
+    a.far.visible = d > (a.far.visible ? 22 : 24);
     a.root.visible = !a.far.visible;
     if (a.far.visible) {
       a.far.position.copy(pos);
@@ -3096,6 +3746,7 @@ function input(code, on) {
       choose($('veil').querySelector('.back')?.dataset.do || 'home');
     return;
   }
+  if (['F3', 'F8', 'F9'].includes(code)) return performanceKey(code);
   if (keys[code]) return;
   keys[code] = true;
   const a = Object.keys(opt.keys).find((k) => opt.keys[k] === code);
@@ -3148,8 +3799,8 @@ function input(code, on) {
   if (/^Digit[123]$/.test(code)) switchWeapon(+code.at(-1) - 1);
 }
 document.addEventListener('keydown', (e) => {
-  if (e.repeat) return;
   if (view === 'play' || bindNext) e.preventDefault();
+  if (e.repeat) return;
   input(e.code, true);
 });
 document.addEventListener('keyup', (e) => input(e.code, false));
@@ -3187,31 +3838,15 @@ document.addEventListener('pointerlockchange', () => {
 window.addEventListener('blur', () => {
   if (view === 'play') openMenu('pause');
 });
-let tickDelta = 0.016,
-  samples = 0,
-  total = 0;
+let tickDelta = 0.016;
 function loop(now) {
-  if (view === 'bag' && innerWidth > 820) {
-    inspect(now);
-  }
-  if (view === 'play') {
-    tickDelta = clamp((now - old) * 0.001, 0.001, 0.085);
+  if (view === 'bag' && innerWidth > 820) inspect(now);
+  if (view === 'play' && !document.hidden) {
+    const interval = old ? now - old : 0;
+    tickDelta = interval > 0 ? clamp(interval * 0.001, 0.001, 0.085) : 1 / 60;
     old = now;
     frame++;
-    samples++;
-    total += tickDelta;
-    if (total > 3 && samples > 14) {
-      let fps = samples / total;
-      if (!opt.quality) {
-        let n = clamp(scale + (fps < 34 ? -0.107 : fps > 56 ? 0.041 : 0), 0.52, 1.08);
-        if (Math.abs(n - scale) > 0.01) {
-          scale = n;
-          resize();
-        }
-      }
-      samples = 0;
-      total = 0;
-    }
+    sampleFrame(interval);
     step(tickDelta);
     renderer.render(scene, camera);
   }
