@@ -16,5 +16,10 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "visual-gtx1650": false
+    }
+  }
 }
