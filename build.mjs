@@ -1,6 +1,7 @@
 import {readFileSync,writeFileSync, mkdirSync,copyFileSync,existsSync,statSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {createRequire} from 'node:module';
+import {spawnSync} from 'node:child_process';
 import {Script} from 'node:vm';
 import assert from 'node:assert/strict';
 const read=p=>readFileSync(p,'utf8'),require=createRequire(import.meta.url);
@@ -25,6 +26,43 @@ for(let kind of ['model','art','audio','renderer','font']){
 }
 assert(!/\.(ogg|mp3|wav|aac|m4a|webm)\b/i.test(code),'Register any new recorded audio before publishing.');
 console.log('Passed gameplay rules, localization, license, credentials and size checks.');
+const parsed=spawnSync(process.execPath,['--check','--input-type=module'],{input:code, encoding:'utf8'});
+assert.equal(parsed.status,0,parsed.stderr || parsed.error?.message);
+// Exercise the same profile and timing functions that the browser runs.
+// Intervals below are synthetic, never benchmark results.
+const policy = section('function renderRatio(', "document.addEventListener('visibilitychange'");
+const bench = new Script(core + "const window={addEventListener(){}};function renderRatio(" + policy + `
+  const opt={quality:0}, renderer={shadowMap:{},setPixelRatio(v){ this.ratio=v; },setSize(){}},
+    camera={updateProjectionMatrix(){}}, sun={shadow:{mapSize:{setScalar(x){this.x=x}}}},
+    innerWidth=1920,innerHeight=1080,devicePixelRatio=2,
+    $=()=>({style:{}});
+  let qLevel,scale,old;
+  ({
+    preset(n){opt.quality=n;resize(true);return [Math.round(renderer.ratio*innerWidth),
+      Math.round(renderer.ratio*innerHeight),sun.castShadow?sun.shadow.mapSize.x:0]},
+    feed(ms,n){for(let i=0;i<n;i++)sampleFrame(ms);return scale},
+    summarize, renderRatio
+  })
+`).runInNewContext();
+for (const [i,expected] of [[1536,864,1024],[1056,594,0],[1344,756,0],[1536,864,1024],
+                            [1920,1080,1536],[1920,1080,2048]].entries()) {
+  assert.deepEqual(Array.from(bench.preset(i)),expected);
+  if(i) assert.equal(bench.feed(50,300),expected[0]/1920);
+}
+bench.preset(0);
+assert.equal(bench.renderRatio(3840,2160,2,.8),.4);
+assert.equal(bench.feed(15,200),.8);
+assert.equal(bench.feed(15,200),.825);
+assert.equal(bench.feed(30,100),.775);
+assert.equal(bench.feed(60,600),.6);
+assert.equal(bench.feed(10,10000),.9);
+const timing=bench.summarize([...Array(19).fill(20),120]);
+assert.equal(timing.p95Ms,20);
+assert.equal(timing.fps,40);
+assert.equal(timing.over50Ms,1);
+assert.equal(timing.maxMs,120);
+console.log('Passed six render profiles, high-DPI cap, adaptation and frame-time checks.');
+
 if(process.argv.includes('--test'))process.exit(0);
 const out='public',write=(p,s)=>{mkdirSync(dirname(join(out,p)),{recursive:true});writeFileSync(join(out,p),s)};
 const three=dirname(require.resolve('three'));
