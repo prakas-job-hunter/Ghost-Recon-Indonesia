@@ -406,8 +406,8 @@ function materials() {
   boot = worn(0x38352e);
   hard = worn(0x838576, 0.49, 0.24);
   gunmetal = worn(0x282c2c, 0.38, 0.46);
-  lens = material(0x7d4118, 0.12, 0.65);
-  lens.emissive.setHex(0x351602);
+  lens = material(0x443022, 0.08, 0.79);
+  lens.emissive.setHex(0x180d02);
   stone = worn(0xafafa8);
   rust = worn(0xbb5936, 0.63, 0.32);
   chrome = material(0xadb1ad, 0.29, 0.56);
@@ -646,12 +646,28 @@ function operator(type = 'hero') {
   }
   // Helmet shell, side rails, straps, visor and comms.
   ball(head, rubber, 0, -0.013, 0, 0.112, 0.155, 0.132);
-  ball(head, 0x2b302a, 0, -0.066, -0.052, 0.108, 0.091, 0.106);
+  ball(head, boot, 0, -0.066, -0.052, 0.108, 0.091, 0.106);
+  box(head, gunmetal, 0,-.069,-.144,.123,.088,.04,.017);
+  for(let i=-2;i<=2;i++){
+    box(head,black,0,-.071+i*.011,-.164,.086-.007*Math.abs(i),.006,.004,.001);
+    for(let s of [-1,1]){
+      tube(head,band,[s*.053,-.069,-.134],[s*.1,-.063,-.081],.029);
+      box(head,0x6e6d57,s*.043,.119+i*.011,-.171,.007,.006,.009)
+    }
+  }
+  for(let j=0;j<4;j++)box(head,gunmetal,0,.101+.011*j,-.2,.037,.005,.006);
+  box(body,black,0,.44,-.157,.197,.072,.017,.008);
+  if(player)label(body,'RAJAWALI',0,.441,-.17,.169,.047,'#eee7c8','',pi);
+  for(let j=-1;j<=1;j++){
+    box(body,0x696958,j*.095,.228,-.226,.029,.049,.01,.004);
+    box(body,black,j*.095,.223,-.233,.021,.018,.006,.002);
+    for(let i=0;i<3;i++)box(body,band,j*.095,.266+i*.031,-.236,.078,.008,.006)
+  }
   ball(head, skin, 0, 0.008, -0.079, 0.108, 0.059, 0.077);
   box(head, black, 0, 0.013, -0.117, 0.228, 0.078, 0.091, 0.032);
   for (let s of [-1, 1]) {
-    box(head, lens, 0.052 * s, 0.013, -0.158, 0.1, 0.058, 0.027, 0.012).rotation.y = -s * 0.24;
-    box(head, 0xc78b54, 0.051 * s, 0.029, -0.171, 0.081, 0.004, 0.002).rotation.y = -s * 0.24;
+    box(head, lens, 0.052 * s, 0.013, -0.158, 0.103, 0.052, 0.027, 0.012).rotation.set(.04, -s * 0.24, s*.117);
+    box(head, 0xc78b54, 0.051 * s, 0.029, -0.171, 0.078, 0.002, 0.002).rotation.set(.04, -s * 0.24, s*.117);
     ball(head, black, 0.107 * s, 0, 0, 0.033, 0.069, 0.06);
     ball(head, helmet, 0.127 * s, 0, 0, 0.026, 0.058, 0.049);
     tube(head, band, [s * 0.103, 0.048, -0.064], [s * 0.084, -0.103, -0.053], 0.012);
@@ -700,8 +716,12 @@ function operator(type = 'hero') {
         0.078 - j * 0.005,
         0.08 - j * 0.005,
       );
-    let patch = group(arms, s * 0.342, 0.39, -0.071);
-    patch.rotation.x = 0.64;
+    const up = new V(...a).sub(new V(...b)).normalize();
+    const side = new V(1,0,0).projectOnPlane(up).normalize();
+    const center = new V(...a).lerp(new V(...b), .365).addScaledVector(side, s * .094);
+    let patch = group(arms, ...center.toArray());
+    patch.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(side, up, side.clone().cross(up)));
+    box(patch, camo, -s*.012, 0, 0, .026,.141,.131,.012);
     box(patch, band, 0, 0, 0, 0.017, 0.118, 0.113, 0.006);
     box(patch, enemy ? 0xff6728 : player ? 0xdf2720 : 0x80d7e3, s * 0.011, 0.018, 0, 0.009, 0.033, 0.089);
     box(patch, enemy ? 0xff6728 : 0xe8e4d8, s * 0.011, -0.015, 0, 0.009, 0.033, 0.089);
